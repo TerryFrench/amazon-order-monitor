@@ -125,6 +125,14 @@ const asRec = (o, over = {}) => ({ ...o, firstSeenAt: "2026-07-20T00:00:00.000Z"
   const { changes } = diffOrders(prev, [mkOrder("A1", { statusRaw: "Arriving Tuesday, July 28" })], NOW);
   check("minor_text_changed", changes.length === 1 && changes[0].kind === "minor_text_changed", changes);
 }
+// Terminal orders can't be "delayed": a delivered-date shift (split
+// shipments) is minor text, not an emailed arrival_date_changed.
+{
+  const delivered = { statusCategory: "delivered", statusRaw: "Delivered October 5", arrivalDate: "2026-10-05" };
+  const prev = { A1: asRec(mkOrder("A1", delivered)) };
+  const { changes } = diffOrders(prev, [mkOrder("A1", { ...delivered, statusRaw: "Delivered October 6", arrivalDate: "2026-10-06" })], NOW);
+  check("delivered date shift -> minor_text_changed", changes.length === 1 && changes[0].kind === "minor_text_changed", changes);
+}
 {
   const prev = { A1: asRec(mkOrder("A1")) };
   const { changes, nextOrders } = diffOrders(prev, [mkOrder("A1")], NOW);

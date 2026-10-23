@@ -8,6 +8,12 @@ noted here when it changes.
 
 ## [Unreleased]
 
+### Fixed
+- A delivered (or canceled/returned) order whose date text changed — e.g.
+  "Delivered October 5" → "Delivered October 6" on a split shipment — was
+  emailed as "delayed by 1 day". Date shifts within a terminal status are
+  now recorded as minor text changes, which are not emailed.
+
 ### Changed
 - Setup instructions refined from a real clean-machine walkthrough: the
   Script Properties save-twice quirk, and how to find your script again at

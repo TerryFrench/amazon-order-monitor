@@ -31,9 +31,13 @@ function daysBetween(isoA, isoB) {
 // Change kinds:
 //   new_order            id not seen before
 //   status_changed       statusCategory transition (the main signal)
-//   arrival_date_changed same category, arrival date moved (delayDays > 0 = later)
-//   minor_text_changed   same category+date, statusRaw text differs
-//                        (consumers decide whether to surface it)
+//   arrival_date_changed same non-terminal category, arrival date moved
+//                        (delayDays > 0 = later)
+//   minor_text_changed   same category+date, statusRaw text differs; also a
+//                        date shift within a terminal category (e.g.
+//                        "Delivered October 5" -> "Delivered October 6" on a
+//                        split shipment) — a delivered order can't be
+//                        "delayed". Consumers decide whether to surface it.
 export function diffOrders(prevOrders, scrapedOrders, nowIso) {
   const changes = [];
   const nextOrders = { ...prevOrders };
@@ -64,6 +68,7 @@ export function diffOrders(prevOrders, scrapedOrders, nowIso) {
       });
       rec.lastChangedAt = nowIso;
     } else if (
+      !TERMINAL_CATEGORIES.has(order.statusCategory) &&
       prev.arrivalDate &&
       order.arrivalDate &&
       prev.arrivalDate !== order.arrivalDate
