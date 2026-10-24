@@ -8,6 +8,8 @@ noted here when it changes.
 
 ## [Unreleased]
 
+## [1.0.4] — 2026-10-23
+
 ### Fixed
 - A delivered (or canceled/returned) order whose date text changed — e.g.
   "Delivered October 5" → "Delivered October 6" on a split shipment — was
