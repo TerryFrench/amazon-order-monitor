@@ -8,6 +8,23 @@ noted here when it changes.
 
 ## [Unreleased]
 
+## [1.0.5] — 2026-10-23
+
+### Changed
+- Emails pin relative statuses to the date they meant when scraped:
+  "Was: Arriving Saturday" now reads "Was: Arriving Saturday, Oct 17",
+  which stays meaningful when the email arrives days later.
+
+### Fixed
+- Split orders (items shipped in several boxes) were judged by whichever
+  shipment Amazon listed first, so their status and date could flip between
+  shipments and produce phantom updates. The scraper now reads every
+  shipment: the order counts as delivered only once all shipments are, uses
+  the latest date, and notes partial progress in the status text
+  ("1 of 2 shipments delivered") as a minor, non-emailed change.
+- Items in multi-item shipments (Amazon's `yo-enhanced-title` layout) were
+  missing from emails and CSV exports.
+
 ## [1.0.4] — 2026-10-23
 
 ### Fixed

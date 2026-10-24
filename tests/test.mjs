@@ -15,6 +15,7 @@ import {
 } from "../background/scheduler.js";
 import { diffOrders } from "../background/differ.js";
 import { resolveIconState } from "../background/icon.js";
+import { statusWithDate } from "../background/format.js";
 import {
   sanitizeScrapeResult,
   sanitizeConfigPatch,
@@ -273,6 +274,16 @@ check("safeOrdersPageUrl other host rejected", safeOrdersPageUrl("https://amazon
   check("resume outside quiet -> default", resolveIconState(cfg(), atD(26, 9, 0)) === "default");
 }
 
+// ================= email status text =================
+
+check("status date: weekday pinned", statusWithDate("Arriving Saturday", "2026-10-17") === "Arriving Saturday, Oct 17");
+check("status date: before shipment note",
+  statusWithDate("Arriving Saturday (1 of 2 shipments delivered)", "2026-10-17") === "Arriving Saturday, Oct 17 (1 of 2 shipments delivered)");
+check("status date: explicit date untouched", statusWithDate("Delivered October 14", "2026-10-14") === "Delivered October 14");
+check("status date: no date untouched", statusWithDate("Out for delivery", null) === "Out for delivery");
+check("status date: bad iso untouched", statusWithDate("Arriving tomorrow", "2026-13-01") === "Arriving tomorrow");
+check("status date: empty stays empty", statusWithDate("", "2026-10-17") === "");
+
 // ================= content.js CSV via vm =================
 
 const contentCode = fs.readFileSync(
@@ -315,6 +326,30 @@ check("categorize: delayed", cat("Now expected July 30") === "delayed");
 check("categorize: canceled", cat("Canceled") === "canceled");
 check("categorize: returned", cat("Return complete") === "returned");
 check("categorize: unknown", cat("Something novel") === "unknown");
+
+// Split orders: one status line per shipment box, summarized independently
+// of the order Amazon lists the boxes in.
+const summ = (texts) =>
+  JSON.parse(vm.runInContext(`JSON.stringify(summarizeShipments(${JSON.stringify(texts)}, new Date(2026, 9, 4)))`, sandbox));
+{
+  const a = summ(["Delivered October 5", "Delivered October 6", "Delivered October 5"]);
+  const b = summ(["Delivered October 6", "Delivered October 5", "Delivered October 5"]);
+  check("shipments: all delivered -> latest date", a.statusCategory === "delivered" && a.arrivalDate === "2026-10-06" && a.statusRaw === "Delivered October 6", a);
+  check("shipments: box order doesn't matter", JSON.stringify(a) === JSON.stringify(b), [a, b]);
+}
+{
+  const s = summ(["Delivered October 14", "Now expected October 17"]);
+  check("shipments: partial -> least-progressed wins", s.statusCategory === "delayed" && s.arrivalDate === "2026-10-17", s);
+  check("shipments: partial progress in text", s.statusRaw === "Now expected October 17 (1 of 2 shipments delivered)", s);
+}
+{
+  const s = summ(["Arriving October 9"]);
+  check("shipments: single shipment unchanged", s.statusRaw === "Arriving October 9" && s.statusCategory === "arriving" && s.arrivalDate === "2026-10-09", s);
+}
+{
+  const s = summ([]);
+  check("shipments: none -> unknown", s.statusCategory === "unknown" && s.statusRaw === "" && s.arrivalDate === null, s);
+}
 
 console.log(failures === 0 ? "\nALL TESTS PASSED" : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

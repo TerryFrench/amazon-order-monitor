@@ -56,6 +56,7 @@ amazon-order-monitor/
 │   ├── sanitize.js        boundary validation (pure, tested)
 │   ├── notifier.js        desktop notifications + click routing
 │   ├── mailer.js          email building + relay POST + caps/retry
+│   ├── format.js          email display helpers (pure, tested)
 │   └── icon.js            toolbar icon state machine + badge (pure resolver)
 ├── content/content.js     the scraper — plain script (NOT a module),
 │                          selectors centralized in the SELECTORS table

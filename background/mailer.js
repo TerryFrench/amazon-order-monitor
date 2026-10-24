@@ -5,6 +5,7 @@
 import { LIMITS } from "./constants.js";
 import * as store from "./store.js";
 import * as notifier from "./notifier.js";
+import { statusWithDate } from "./format.js";
 
 function localDayKey(d = new Date()) {
   const mm = String(d.getMonth() + 1).padStart(2, "0");
@@ -48,10 +49,10 @@ export function buildBody(changes, now = new Date()) {
     lines.push("────────────────────────────────────────");
     lines.push(`${notifier.changeLabel(c).toUpperCase()} — order ${c.orderId}`);
     if (c.prev && (c.kind === "status_changed" || c.kind === "arrival_date_changed")) {
-      lines.push(`  Was: ${c.prev.statusRaw || c.prev.statusCategory || "?"}`);
-      lines.push(`  Now: ${c.order.statusRaw || c.order.statusCategory || "?"}`);
+      lines.push(`  Was: ${statusWithDate(c.prev.statusRaw, c.prev.arrivalDate) || c.prev.statusCategory || "?"}`);
+      lines.push(`  Now: ${statusWithDate(c.order.statusRaw, c.order.arrivalDate) || c.order.statusCategory || "?"}`);
     } else if (c.order.statusRaw) {
-      lines.push(`  Status: ${c.order.statusRaw}`);
+      lines.push(`  Status: ${statusWithDate(c.order.statusRaw, c.order.arrivalDate)}`);
     }
     const facts = [];
     if (c.order.placedDateRaw) facts.push(`Placed ${c.order.placedDateRaw}`);

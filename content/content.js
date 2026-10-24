@@ -21,14 +21,23 @@ const SELECTORS = {
   // Header box (placed date, total, ship to, order id)
   orderHeader: [".a-box.order-header"],
 
-  // Shipment status primary text (Arriving/Delivered/…)
+  // One box per shipment; Amazon splits an order into several when items
+  // ship separately, each with its own status line
+  shipmentBox: [".delivery-box"],
+
+  // Shipment status primary text (Arriving/Delivered/…), queried per box
   statusLine: [
     ".delivery-box .yohtmlc-shipment-status-primaryText .delivery-box__primary-text",
     ".yohtmlc-shipment-status-primaryText"
   ],
 
-  // Item titles: product links inside yohtmlc-product-title
-  itemTitle: [".yohtmlc-product-title a.a-link-normal"],
+  // Item titles. Single-item shipments use yohtmlc-product-title, multi-item
+  // shipments use yo-enhanced-title; one card can mix both, so the first
+  // entry matches either (document order) rather than falling back.
+  itemTitle: [
+    ".yohtmlc-product-title a.a-link-normal, .yo-enhanced-title a.a-link-normal",
+    ".yohtmlc-product-title a.a-link-normal"
+  ],
 
   // Markers that we got bounced to (or shown inline) a sign-in form
   signInMarkers: ["#ap_email", "form[name='signIn']", "#authportal-main-section"]
@@ -262,6 +271,52 @@ function categorizeStatus(statusRaw) {
   return "unknown";
 }
 
+// Which shipment speaks for a split order: the least-progressed one, so the
+// order only reads "delivered" once every shipment is. Lower rank wins.
+const SHIPMENT_RANK = {
+  delayed: 0,
+  arriving: 1,
+  out_for_delivery: 2,
+  unknown: 3,
+  delivered: 4,
+  returned: 5,
+  canceled: 6
+};
+
+// Collapse per-shipment status lines into one order-level status. The
+// result must not depend on the order Amazon lists the shipments in —
+// reading only the first box made split orders flip between shipments'
+// dates and report phantom changes. Ties go to the latest date (when the
+// whole order is done), then to the text itself.
+function summarizeShipments(statusTexts, orderDate) {
+  const shipments = statusTexts.filter(Boolean).map((text) => ({
+    text,
+    category: categorizeStatus(text),
+    date: toIsoDate(parseArrivingOrDeliveredDate(text, orderDate))
+  }));
+  if (shipments.length === 0) {
+    return { statusRaw: "", statusCategory: "unknown", arrivalDate: null };
+  }
+
+  shipments.sort(
+    (a, b) =>
+      SHIPMENT_RANK[a.category] - SHIPMENT_RANK[b.category] ||
+      (b.date || "").localeCompare(a.date || "") ||
+      a.text.localeCompare(b.text)
+  );
+  const lead = shipments[0];
+
+  // Partial progress ("1 of 2 shipments delivered") changes the text but
+  // not the category, so it surfaces as a minor change, never an alert.
+  let statusRaw = lead.text;
+  const delivered = shipments.filter((s) => s.category === "delivered").length;
+  if (delivered > 0 && delivered < shipments.length) {
+    statusRaw += ` (${delivered} of ${shipments.length} shipments delivered)`;
+  }
+
+  return { statusRaw, statusCategory: lead.category, arrivalDate: lead.date };
+}
+
 // ====== MONEY ======================================================
 
 function dollarsToCents(amountStr) {
@@ -381,8 +436,12 @@ function extractHeaderInfo(orderNode) {
 function extractRawOrder(orderNode) {
   const headerInfo = extractHeaderInfo(orderNode);
 
-  const statusEl = queryFirst(orderNode, SELECTORS.statusLine);
-  const statusText = getText(statusEl);
+  // One status line per shipment box; a card without boxes (older layout)
+  // falls back to its first status line.
+  const boxes = queryAll(orderNode, SELECTORS.shipmentBox);
+  const statusTexts = (boxes.length > 0 ? boxes : [orderNode])
+    .map((box) => getText(queryFirst(box, SELECTORS.statusLine)))
+    .filter(Boolean);
 
   const itemEls = queryAll(orderNode, SELECTORS.itemTitle);
   const itemTitles = itemEls.map(getText).filter(Boolean);
@@ -402,7 +461,7 @@ function extractRawOrder(orderNode) {
     orderTotalText: headerInfo.orderTotalText,
     orderIdText: headerInfo.orderIdText,
     orderDetailsUrl: headerInfo.orderDetailsUrl,
-    statusText,
+    statusTexts,
     items: dedupedItems
   };
 }
@@ -425,7 +484,7 @@ function toStructuredOrders(rawOrders) {
     seenOrderIds.add(orderId);
 
     const placedDateObj = parseOrderPlacedDateFromText(raw.orderPlacedText);
-    const arrivalDateObj = parseArrivingOrDeliveredDate(raw.statusText, placedDateObj);
+    const status = summarizeShipments(raw.statusTexts, placedDateObj);
 
     orders.push({
       orderId,
@@ -433,9 +492,9 @@ function toStructuredOrders(rawOrders) {
       placedDateRaw: raw.orderPlacedText,
       totalCents: dollarsToCents(raw.orderTotalText),
       totalRaw: raw.orderTotalText,
-      statusRaw: raw.statusText,
-      statusCategory: categorizeStatus(raw.statusText),
-      arrivalDate: toIsoDate(arrivalDateObj),
+      statusRaw: status.statusRaw,
+      statusCategory: status.statusCategory,
+      arrivalDate: status.arrivalDate,
       items: raw.items,
       detailsUrl: raw.orderDetailsUrl
     });
